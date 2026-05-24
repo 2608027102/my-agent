@@ -9,40 +9,43 @@ A personal AI agent with Web UI, supporting MCP tools, pluggable skills, and cro
 ```mermaid
 graph TB
     subgraph Frontend["前端 React + Vite"]
-        CP[ChatPage]
+        CP[ChatPage<br/>会话历史 + 切换]
         TP[TasksPage]
         SKP[SkillsPage]
-        STP[SettingsPage]
+        STP[SettingsPage<br/>含 Toast 时长配置]
+        NT[Toast 通知<br/>3s 自动关闭]
         API[API Client]
         CP --> API
         TP --> API
         SKP --> API
         STP --> API
+        NT -->|轮询| API
     end
 
     subgraph Backend["后端 Express + TypeScript"]
         subgraph API_Layer["API 层"]
-        CR[Chat Router]
+        CR[Chat Router<br/>SSE 流式 + thinking]
         TR[Tasks Router]
         SR[Skills Router]
         STRR[Settings Router]
+        NR[Notifications Router]
         end
 
         subgraph Core["Agent 核心"]
             AC[AgentCore]
-            NLU[NLU 意图解析]
+            NLU[NLU 意图解析<br/>返回 rawLlmResponse]
             CM[ContextManager<br/>对话上下文]
             AR[ActionRouter<br/>动作路由]
         end
 
         subgraph Execution["执行层"]
-            SE[SkillEngine<br/>技能引擎]
+            SE[SkillEngine<br/>技能引擎 + resolveSkillRefs]
             MCP[MCP Manager<br/>MCP 管理器]
             CRON[CronScheduler<br/>定时调度器]
         end
 
         subgraph Storage["数据层"]
-            DB[(SQLite)]
+            DB[(SQLite<br/>cron_tasks / notifications<br/>settings / skills)]
         end
 
         API_Layer --> Core
@@ -57,7 +60,7 @@ graph TB
     end
 
     subgraph External["外部"]
-        LLM[LLM<br/>OpenAI/DeepSeek]
+        LLM[LLM<br/>OpenAI/DeepSeek<br/>支持 reasoning_content]
         MCP_SRV[MCP 服务器<br/>stdio/SSE]
     end
 
@@ -66,9 +69,11 @@ graph TB
         E[echo]
         FA[file-append]
         H[hello]
+        NTFY[notify<br/>发送通知]
     end
 
-    NLU --> LLM
+    NLU -->|parseIntent| LLM
+    NLU -->|chatStream| LLM
     MCP --> MCP_SRV
     SE --> Skills
 
@@ -90,40 +95,28 @@ sequenceDiagram
     participant M as MCP
 
     U->>F: 输入自然语言消息
-    F->>AC: POST /api/chat
+    F->>AC: POST /api/chat (SSE)
     AC->>C: 保存用户消息到历史
     AC->>AC: 获取可用技能/工具列表
     AC->>N: parseIntent(消息, 历史, 工具列表)
     N->>LLM: 请求意图解析
-    LLM-->>N: 返回意图类型+参数
+    LLM-->>N: 返回意图类型+参数 (rawLlmResponse)
     N-->>AC: ParsedIntent
 
     alt intent = chat
         AC->>C: 获取完整对话历史
         AC->>LLM: 流式聊天请求
-        LLM-->>F: SSE 流式返回
+        LLM-->>F: SSE: thinking (reasoning_content)
+        LLM-->>F: SSE: token (content)
         AC->>C: 保存助手回复
-    else intent = call_skill
-        AC->>R: route(skill)
+    else intent = call_skill / call_tool / schedule_task
+        AC-->>F: SSE: thinking (rawLlmResponse JSON)
+        AC->>R: route(intent)
         R->>SK: execute(技能名, 参数)
         SK-->>R: 执行结果
         R-->>AC: 输出文本
+        AC-->>F: SSE: token + done
         AC->>C: 保存回复
-        AC-->>F: 返回结果
-    else intent = call_tool
-        AC->>R: route(tool)
-        R->>M: callTool(服务名, 工具名, 参数)
-        M-->>R: 工具结果
-        R-->>AC: 输出文本
-        AC->>C: 保存回复
-        AC-->>F: 返回结果
-    else intent = schedule_task
-        AC->>R: route(schedule)
-        R->>CRON: createTask(cron表达式, 动作, 参数)
-        CRON-->>R: 任务已创建
-        R-->>AC: 确认消息
-        AC->>C: 保存回复
-        AC-->>F: 返回结果
     end
 ```
 
@@ -135,7 +128,6 @@ sequenceDiagram
     participant DB as SQLite
     participant SE as SkillEngine
     participant SK as 目标技能
-    participant REF as 引用的技能(current-time)
 
     Note over C: 服务器启动
     C->>DB: 查询所有已启用任务
@@ -145,16 +137,10 @@ sequenceDiagram
     Note over C: cron 触发
     C->>C: cron.schedule 回调执行
     C->>DB: 读取 action_params JSON
-    C->>C: resolveSkillRefs() 解析 $skill 引用
-
-    alt param 包含 $skill
-        C->>REF: execute(参数)
-        REF-->>C: 返回动态值
-        C->>C: 替换占位符为实际值
-    end
-
-    C->>SE: execute(action_name, 解析后的参数)
-    SE->>SK: 调用 handler.execute(params, context)
+    C->>SE: execute(action_name, params)
+    Note over SE: 内部自动调用<br/>resolveSkillRefs()
+    SE->>SE: 递归扫描 $skill 引用<br/>并执行引用的技能
+    SE->>SK: 调用 handler.execute(解析后的params, context)
     SK-->>SE: { success, output, data }
     SE-->>C: 执行结果
 
@@ -223,10 +209,13 @@ npm run dev
 
 自然语言交互，自动解析意图并路由到对应的处理器：
 
-- 普通对话（调用 LLM）
+- 普通对话（调用 LLM），流式 SSE 输出
+- 显示 LLM **思考过程**（`reasoning_content`→ collapsible Thinking 块）
+- 非聊天意图显示 **原始 LLM 解析结果**（JSON 原文）
 - 执行技能和 MCP 工具
 - 创建定时任务
 - 管理技能开关
+- 多**会话**管理：会话历史侧边栏，可切换/删除，消息持久化到 localStorage
 
 ### 技能系统
 
@@ -235,7 +224,15 @@ npm run dev
 - `skill.json` — 名称、描述、触发词、处理器路径
 - `handler.js` — ESM 模块，导出 `async function execute(params, context)`
 
-技能放在 `skills/` 目录后重启服务端即可自动加载。
+技能放在 `skills/` 目录后重启服务端即可自动加载。`context` 中提供 `db`、`mcpManager`、`llm`、`logger`。
+
+### Toast 通知系统
+
+notify 技能 + 前端 Toast 组件实现系统通知：
+
+- 技能调用写入 `notifications` 表 → 前端每 3s 轮询 → 右上角弹窗
+- 支持 `$skill` 组合：`{"$skill":"current-time","params":{}}` 可动态获取时间后发送通知
+- 通知默认 **3s 自动关闭**，时长可在 Settings 页面配置
 
 ### 技能组合
 
@@ -355,8 +352,8 @@ resolveSkillRefs() 扫描到 content 字段包含 $skill 引用
 
 #### 注意事项
 
-- **仅限定时任务**：技能组合目前只在 cron 调度器的 `resolveSkillRefs()` 中生效，不支持实时聊天场景下的链式调用
-- **参数传递**：引用的技能接收 `params` 中定义的参数，`context` 中的 `mcpManager`、`llm` 设为 null
+- **支持两种场景**：`resolveSkillRefs()` 实现在 `SkillEngine.execute()` 内部，定时任务和一次性 `call_skill` 均可使用技能组合
+- **参数传递**：引用的技能接收 `params` 中定义的参数，`context` 中包含 `db`、`mcpManager`、`llm`、`logger`
 - **循环引用**：不允许 `$skill` 引用自身（如 current-time 引用 current-time），会导致调用栈溢出
 - **性能**：每个 `$skill` 引用都会产生一次技能执行调用，复杂的参数树可能有轻微延迟
 
@@ -382,6 +379,9 @@ resolveSkillRefs() 扫描到 content 字段包含 $skill 引用
 | `/api/skills` | POST | Register an external skill |
 | `/api/settings` | GET | List settings |
 | `/api/settings` | PUT | Update settings (hot-reloads LLM config) |
+| `/api/notifications` | GET | Get unread notifications |
+| `/api/notifications/:id` | DELETE | Mark notification as read |
+| `/api/notifications/read-all` | POST | Mark all as read |
 
 ## Creating a Skill
 
@@ -403,7 +403,7 @@ mkdir skills/my-skill
 ```js
 export async function execute(params, context) {
   // params: user-provided parameters
-  // context: { mcpManager, llm, logger }
+  // context: { db, mcpManager, llm, logger }
   return {
     success: true,
     output: 'Result text',
@@ -413,3 +413,13 @@ export async function execute(params, context) {
 ```
 
 The skill is auto-detected on server restart.
+
+## 已安装技能
+
+| 技能 | 说明 | 触发词 |
+|------|------|--------|
+| `current-time` | 获取当前日期时间 | time, 当前时间, 现在几点, date, now |
+| `echo` | 回显输入 | - |
+| `file-append` | 追加内容到文件 | append, write to file, add to file |
+| `hello` | 问候 | - |
+| `notify` | 发送通知 | notify, 通知, toast, 提醒 |
