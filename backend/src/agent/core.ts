@@ -33,6 +33,9 @@ export class AgentCore {
     const intent = await this.nlu.parseIntent(userMessage, history, toolOverview || undefined);
 
     if (intent.type !== 'chat') {
+      if (onThinking && intent.rawLlmResponse) {
+        onThinking(intent.rawLlmResponse);
+      }
       const result = await this.router.route(intent);
       const reply = result.output || 'Done.';
       this.context.addMessage(sessionId, { role: 'assistant', content: reply });

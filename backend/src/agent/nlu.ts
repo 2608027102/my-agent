@@ -6,6 +6,8 @@ export interface ParsedIntent {
   action: string;
   params: Record<string, any>;
   raw: string;
+  /** Raw JSON text returned by the LLM for this intent */
+  rawLlmResponse?: string;
 }
 
 export class NLU {
@@ -107,6 +109,7 @@ Respond in JSON format only:
         action: parsed.action || '',
         params: parsed.params || {},
         raw: userInput,
+        rawLlmResponse: text,
       };
     } catch {
       return this.keywordFallback(userInput);

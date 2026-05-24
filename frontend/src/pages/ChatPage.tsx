@@ -66,7 +66,7 @@ export default function ChatPage() {
       (token) => {
         setMessages(prev => {
           const last = prev[prev.length - 1];
-          if (last?.role === 'assistant' && !last.thinking) {
+          if (last?.role === 'assistant') {
             const updated = [...prev];
             updated[updated.length - 1] = { ...last, content: last.content + token };
             return updated;
@@ -77,7 +77,7 @@ export default function ChatPage() {
       (full) => {
         setMessages(prev => {
           const last = prev[prev.length - 1];
-          if (last?.role === 'assistant' && !last.thinking) return prev;
+          if (last?.role === 'assistant' && last.content === full) return prev;
           return [...prev, { role: 'assistant', content: full }];
         });
         setLoading(false);
