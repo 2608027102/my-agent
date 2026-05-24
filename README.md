@@ -226,6 +226,80 @@ npm run dev
 
 技能放在 `skills/` 目录后重启服务端即可自动加载。`context` 中提供 `db`、`mcpManager`、`llm`、`logger`。
 
+#### Skill 调用链路
+
+以下是从用户输入到技能执行的完整代码调用流程：
+
+```mermaid
+sequenceDiagram
+    participant U as 用户输入
+    participant CP as ChatPage
+    participant CR as chat.ts Router
+    participant AC as AgentCore<br/>processMessage()
+    participant N as NLU<br/>parseIntent()
+    participant R as ActionRouter<br/>route()
+    participant SE as SkillEngine<br/>execute()
+    participant SK as handler.js
+
+    U->>CP: "帮我回显 hello"
+    CP->>CR: POST /api/chat { message, sessionId }
+    activate CR
+    CR->>AC: agent.processMessage(sessionId, message, onChunk, onThinking)
+    activate AC
+
+    AC->>AC: context.addMessage() 保存用户消息
+    AC->>AC: getToolsOverview() 获取技能/MCP列表
+
+    AC->>N: parseIntent(userMessage, history, toolOverview)
+    activate N
+    N->>N: 构建 system prompt + 对话历史
+    N->>LLM: chat.completions.create() 请求 LLM
+    LLM-->>N: 返回 JSON: {"type":"call_skill","action":"echo","params":{"message":"hello"}}
+    N-->>AC: ParsedIntent { type, action, params, rawLlmResponse }
+    deactivate N
+
+    alt intent !== 'chat'
+        AC-->>CR: onThinking(rawLlmResponse)<br/>SSE: {"type":"thinking","content":"..."}
+        AC->>R: route(intent)
+        activate R
+
+        R->>R: type=call_skill → routeSkill()
+        R->>SE: execute(action, params, context{db, mcpManager, logger})
+        activate SE
+
+        SE->>SE: resolveSkillRefs(params)<br/>递归扫描 $skill 引用并执行
+
+        SE->>SK: handler.execute(resolvedParams, context)
+        activate SK
+        SK-->>SE: SkillResult { success, output, data }
+        deactivate SK
+
+        SE-->>R: SkillResult
+        deactivate SE
+        R-->>AC: { output, data }
+        deactivate R
+
+        AC->>AC: context.addMessage(assistant, output)
+        AC-->>CR: onChunk(output) + onDone(output)
+        CR-->>CP: SSE: token + done
+    end
+
+    deactivate AC
+    deactivate CR
+    CP->>CP: 更新 MessageList 渲染结果
+```
+
+关键代码位置：
+
+| 步骤 | 文件 | 行 |
+|------|------|-----|
+| SSE 入口 | `backend/src/api/chat.ts` | 19-28 |
+| 消息处理编排 | `backend/src/agent/core.ts` | 23-61 |
+| 意图解析 | `backend/src/agent/nlu.ts` | 43-103 |
+| 动作路由 | `backend/src/agent/router.ts` | 13-27, 40-47 |
+| 技能执行 + $skill 解析 | `backend/src/skill/engine.ts` | 36-46 |
+| 技能处理器 | `skills/*/handler.js` | execute() |
+
 ### Toast 通知系统
 
 notify 技能 + 前端 Toast 组件实现系统通知：
