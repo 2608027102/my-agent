@@ -55,7 +55,7 @@ export class ActionRouter {
         actionName: intent.params.actionName || intent.action,
         actionParams: intent.params.actionParams || {},
       });
-      return { output: `Task scheduled: "${task.name}" (${task.cronExpression})`, data: task };
+      return { output: `Task scheduled: "${task.name}" (${task.cron_expression})`, data: task };
     } catch (err: any) {
       return { output: `Failed to schedule: ${err.message}` };
     }
