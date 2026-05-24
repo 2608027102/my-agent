@@ -58,6 +58,25 @@ export default function SettingsPage() {
 
         <div>
           <label style={{ display: 'block', marginBottom: 4, fontWeight: 600, fontSize: 14 }}>
+            Toast Duration (seconds)
+          </label>
+          <input
+            type="number" min="0" max="60" step="1"
+            value={localStorage.getItem('toast_duration') || '3'}
+            onChange={e => {
+              localStorage.setItem('toast_duration', e.target.value);
+              setSettings(prev => ({ ...prev }));
+            }}
+            placeholder="3"
+            style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border)', fontSize: 14 }}
+          />
+          <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>
+            Set to 0 to disable auto-close.
+          </p>
+        </div>
+
+        <div>
+          <label style={{ display: 'block', marginBottom: 4, fontWeight: 600, fontSize: 14 }}>
             MCP Servers (JSON array)
           </label>
           <textarea

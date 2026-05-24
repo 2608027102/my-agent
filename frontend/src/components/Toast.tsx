@@ -31,6 +31,12 @@ const toastStyle: React.CSSProperties = {
   animation: 'slideIn 0.3s ease',
 };
 
+function getToastDuration(): number {
+  try {
+    return parseInt(localStorage.getItem('toast_duration') || '3', 10) * 1000;
+  } catch { return 3000; }
+}
+
 export default function Toast() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
 
@@ -38,6 +44,16 @@ export default function Toast() {
     setNotifications(prev => prev.filter(n => n.id !== id));
     fetch(`/api/notifications/${id}`, { method: 'DELETE' }).catch(() => {});
   }, []);
+
+  // Auto-dismiss after configured duration
+  useEffect(() => {
+    if (notifications.length === 0) return;
+    const duration = getToastDuration();
+    if (duration <= 0) return;
+    const newest = notifications[0];
+    const timer = setTimeout(() => dismiss(newest.id), duration);
+    return () => clearTimeout(timer);
+  }, [notifications, dismiss]);
 
   useEffect(() => {
     let mounted = true;
