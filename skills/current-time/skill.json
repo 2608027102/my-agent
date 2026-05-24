@@ -1,0 +1,6 @@
+{
+  "name": "current-time",
+  "description": "Get the current date and time. Optionally specify a format parameter (default: 'YYYY-MM-DD HH:mm:ss').",
+  "triggers": ["time", "当前时间", "现在几点", "日期", "date", "current time", "now", "clock"],
+  "handler": "handler.js"
+}

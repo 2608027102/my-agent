@@ -64,7 +64,8 @@ export class CronScheduler {
       try {
         let output = '';
         if (row.action_type === 'skill') {
-          const params = JSON.parse(row.action_params || '{}');
+          const rawParams = JSON.parse(row.action_params || '{}');
+          const params = await this.resolveSkillRefs(rawParams);
           const result = await this.skillEngine.execute(row.action_name, params, {
             mcpManager: null,
             llm: null,
@@ -116,6 +117,26 @@ export class CronScheduler {
   getAllTasks(): CronTaskRow[] {
     const db = getDb();
     return db.prepare('SELECT * FROM cron_tasks ORDER BY created_at DESC').all() as CronTaskRow[];
+  }
+
+  /** Resolve {"$skill":"name","params":{}} references in params by executing those skills */
+  private async resolveSkillRefs(params: Record<string, any>): Promise<Record<string, any>> {
+    const resolved: Record<string, any> = {};
+    for (const [key, value] of Object.entries(params)) {
+      if (value && typeof value === 'object' && !Array.isArray(value) && value.$skill) {
+        const result = await this.skillEngine.execute(value.$skill, value.params || {}, {
+          mcpManager: null,
+          llm: null,
+          logger: console,
+        });
+        resolved[key] = result.output;
+      } else if (value && typeof value === 'object' && !Array.isArray(value)) {
+        resolved[key] = await this.resolveSkillRefs(value);
+      } else {
+        resolved[key] = value;
+      }
+    }
+    return resolved;
   }
 
   stopAll(): void {

@@ -55,6 +55,21 @@ export class NLU {
 - schedule_task: create a scheduled cron task
 - manage_skill: enable/disable/list skills
 
+For schedule_task, params must include:
+  - cron: the cron expression (e.g. "*/3 * * * * *" for every 3 seconds)
+  - actionName: the skill or tool name to invoke
+  - actionType: "skill" or "tool"
+  - actionParams: object with the parameters for the skill/tool
+
+Skill composition: if a param value should come from another skill's output, use {"$skill":"skill-name","params":{...}} as the value. The system will call that skill first and substitute its output.
+
+Examples:
+  User: "每隔3s调用file-append写入当前时间到data.log"
+  {"type":"schedule_task","params":{"cron":"*/3 * * * * *","actionName":"file-append","actionType":"skill","actionParams":{"filePath":"data.log","content":{"$skill":"current-time","params":{}}}}}
+
+  User: "每天早上9点运行备份"
+  {"type":"schedule_task","params":{"cron":"0 9 * * *","actionName":"backup","actionType":"skill","actionParams":{}}}
+
 Respond in JSON format only:
 {"type":"...","action":"...","params":{}}`;
 
