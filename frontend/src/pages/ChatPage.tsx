@@ -26,7 +26,11 @@ function saveSessions(sessions: Record<string, Message[]>) {
 }
 
 export default function ChatPage() {
-  const [sessionId, setSessionId] = useState(() => localStorage.getItem('current_session') || generateId());
+  const [sessionId, setSessionId] = useState(() => {
+    const id = localStorage.getItem('current_session') || generateId();
+    localStorage.setItem('current_session', id);
+    return id;
+  });
   const [messages, setMessages] = useState<Message[]>(() => {
     const sessions = loadSessions();
     const saved = sessions[sessionId];
