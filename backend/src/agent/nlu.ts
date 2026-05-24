@@ -64,6 +64,15 @@ For schedule_task, params must include:
 Skill composition: if a param value should come from another skill's output, use {"$skill":"skill-name","params":{...}} as the value. The system will call that skill first and substitute its output.
 
 Examples:
+  User: "你好"
+  {"type":"chat","action":"","params":{}}
+
+  User: "技能列表"
+  {"type":"manage_skill","action":"list","params":{}}
+
+  User: "帮我回显 hello"
+  {"type":"call_skill","action":"echo","params":{"message":"hello"}}
+
   User: "每隔3s调用file-append写入当前时间到data.log"
   {"type":"schedule_task","params":{"cron":"*/3 * * * * *","actionName":"file-append","actionType":"skill","actionParams":{"filePath":"data.log","content":{"$skill":"current-time","params":{}}}}}
 
