@@ -28,7 +28,8 @@ export class AgentCore {
     this.context.addMessage(sessionId, { role: 'user', content: userMessage });
 
     const history = this.context.getHistory(sessionId).map(m => m.content);
-    const intent = await this.nlu.parseIntent(userMessage, history);
+    const toolOverview = this.getToolsOverview();
+    const intent = await this.nlu.parseIntent(userMessage, history, toolOverview || undefined);
 
     if (intent.type !== 'chat') {
       const result = await this.router.route(intent);
@@ -43,7 +44,6 @@ export class AgentCore {
       content: m.content,
     }));
 
-    const toolOverview = this.getToolsOverview();
     if (toolOverview) {
       messages.unshift({
         role: 'system',

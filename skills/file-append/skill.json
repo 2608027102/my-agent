@@ -1,0 +1,6 @@
+{
+  "name": "file-append",
+  "description": "Append text content to a file. Provide filePath (relative to CWD) and content to append.",
+  "triggers": ["append", "write to file", "add to file", "追加写入", "写入文件"],
+  "handler": "handler.js"
+}

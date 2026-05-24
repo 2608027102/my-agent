@@ -40,7 +40,7 @@ export class NLU {
     return this.client !== null;
   }
 
-  async parseIntent(userInput: string, context: string[]): Promise<ParsedIntent> {
+  async parseIntent(userInput: string, context: string[], availableActions?: string): Promise<ParsedIntent> {
     if (!this.client) {
       this.tryInitFromDb();
     }
@@ -48,15 +48,19 @@ export class NLU {
       return this.keywordFallback(userInput);
     }
 
-    const systemPrompt = `You are an AI agent task parser. Parse the user's request into one of these intent types:
+    let systemPrompt = `You are an AI agent task parser. Parse the user's request into one of these intent types:
 - chat: general conversation, no specific tool/skill needed
-- call_tool: call an MCP tool
-- call_skill: execute a skill
+- call_tool: call an MCP tool (only if the action matches an available tool)
+- call_skill: execute a skill (only if the action matches an available skill)
 - schedule_task: create a scheduled cron task
 - manage_skill: enable/disable/list skills
 
 Respond in JSON format only:
 {"type":"...","action":"...","params":{}}`;
+
+    if (availableActions) {
+      systemPrompt += `\n\nAvailable actions:\n${availableActions}`;
+    }
 
     const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
       { role: 'system', content: systemPrompt },
