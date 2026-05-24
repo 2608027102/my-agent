@@ -67,7 +67,8 @@ export function createChatStream(
   sessionId: string,
   onToken: (token: string) => void,
   onDone: (full: string) => void,
-  onError: (err: string) => void
+  onError: (err: string) => void,
+  onThinking?: (token: string) => void
 ): () => void {
   const controller = new AbortController();
 
@@ -96,6 +97,7 @@ export function createChatStream(
           try {
             const data = JSON.parse(line.slice(6));
             if (data.type === 'token') onToken(data.content);
+            else if (data.type === 'thinking' && onThinking) onThinking(data.content);
             else if (data.type === 'done') onDone(data.content);
             else if (data.type === 'error') onError(data.content);
           } catch {}

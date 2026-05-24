@@ -23,7 +23,8 @@ export class AgentCore {
   async processMessage(
     sessionId: string,
     userMessage: string,
-    onChunk?: (chunk: string) => void
+    onChunk?: (chunk: string) => void,
+    onThinking?: (chunk: string) => void
   ): Promise<string> {
     this.context.addMessage(sessionId, { role: 'user', content: userMessage });
 
@@ -52,7 +53,7 @@ export class AgentCore {
     }
 
     const reply = onChunk
-      ? await this.nlu.chatStream(messages, onChunk)
+      ? await this.nlu.chatStream(messages, onChunk, onThinking)
       : await this.nlu.chat(messages);
 
     this.context.addMessage(sessionId, { role: 'assistant', content: reply });

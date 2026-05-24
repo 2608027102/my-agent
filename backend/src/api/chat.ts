@@ -16,9 +16,10 @@ export function createChatRouter(agent: AgentCore): Router {
     res.flushHeaders();
 
     try {
-      const reply = await agent.processMessage(sessionId, message, (chunk) => {
-        res.write(`data: ${JSON.stringify({ type: 'token', content: chunk })}\n\n`);
-      });
+      const reply = await agent.processMessage(sessionId, message,
+        (chunk) => res.write(`data: ${JSON.stringify({ type: 'token', content: chunk })}\n\n`),
+        (chunk) => res.write(`data: ${JSON.stringify({ type: 'thinking', content: chunk })}\n\n`)
+      );
 
       res.write(`data: ${JSON.stringify({ type: 'done', content: reply })}\n\n`);
     } catch (err: any) {

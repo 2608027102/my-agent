@@ -139,7 +139,8 @@ Respond in JSON format only:
 
   async chatStream(
     messages: { role: 'user' | 'assistant' | 'system'; content: string }[],
-    onChunk: (chunk: string) => void
+    onChunk: (chunk: string) => void,
+    onThinking?: (chunk: string) => void
   ): Promise<string> {
     if (!this.client && !this.tryInitFromDb()) {
       const fallback = 'LLM not configured. Please set up your API key in Settings.';
@@ -155,7 +156,12 @@ Respond in JSON format only:
 
     let full = '';
     for await (const chunk of stream) {
-      const content = chunk.choices[0]?.delta?.content || '';
+      const delta = chunk.choices[0]?.delta;
+      const content = delta?.content || '';
+      const reasoning = (delta as any)?.reasoning_content || '';
+      if (reasoning && onThinking) {
+        onThinking(reasoning);
+      }
       if (content) {
         full += content;
         onChunk(content);
