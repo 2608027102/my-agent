@@ -1,0 +1,6 @@
+{
+  "name": "echo",
+  "description": "Echo back whatever you say",
+  "triggers": ["echo", "repeat", "say"],
+  "handler": "handler.ts"
+}

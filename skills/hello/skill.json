@@ -1,0 +1,6 @@
+{
+  "name": "hello",
+  "description": "A simple greeting skill",
+  "triggers": ["hello", "hi", "你好", "嗨"],
+  "handler": "handler.ts"
+}
