@@ -37,6 +37,16 @@ export default function SettingsPage() {
         </div>
 
         <div>
+          <label style={{ display: 'block', marginBottom: 4, fontWeight: 600, fontSize: 14 }}>LLM Model</label>
+          <input
+            value={settings.llm_model || ''}
+            onChange={e => set('llm_model', e.target.value)}
+            placeholder="gpt-4o-mini"
+            style={{ width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border)', fontSize: 14 }}
+          />
+        </div>
+
+        <div>
           <label style={{ display: 'block', marginBottom: 4, fontWeight: 600, fontSize: 14 }}>LLM Base URL</label>
           <input
             value={settings.llm_base_url || ''}

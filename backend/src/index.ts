@@ -27,8 +27,9 @@ async function main() {
 
   const llmKey = db.prepare('SELECT value FROM settings WHERE key = ?').get('llm_api_key') as { value: string } | undefined;
   const llmBase = db.prepare('SELECT value FROM settings WHERE key = ?').get('llm_base_url') as { value: string } | undefined;
+  const llmModel = db.prepare('SELECT value FROM settings WHERE key = ?').get('llm_model') as { value: string } | undefined;
   if (llmKey) {
-    agent.nlu.initialize(llmKey.value, llmBase?.value);
+    agent.nlu.initialize(llmKey.value, llmBase?.value, llmModel?.value);
   }
 
   const app = createApp();

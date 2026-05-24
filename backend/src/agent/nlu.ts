@@ -10,12 +10,14 @@ export interface ParsedIntent {
 
 export class NLU {
   private client: OpenAI | null = null;
+  private model: string = 'gpt-4o-mini';
 
-  initialize(apiKey: string, baseURL?: string): void {
+  initialize(apiKey: string, baseURL?: string, model?: string): void {
     this.client = new OpenAI({
       apiKey,
       baseURL: baseURL || 'https://api.openai.com/v1',
     });
+    if (model) this.model = model;
   }
 
   /** Auto-initialize from database if not already initialized */
@@ -26,7 +28,8 @@ export class NLU {
       const apiKey = db.prepare('SELECT value FROM settings WHERE key = ?').get('llm_api_key') as { value: string } | undefined;
       if (apiKey) {
         const baseURL = db.prepare('SELECT value FROM settings WHERE key = ?').get('llm_base_url') as { value: string } | undefined;
-        this.initialize(apiKey.value, baseURL?.value);
+        const model = db.prepare('SELECT value FROM settings WHERE key = ?').get('llm_model') as { value: string } | undefined;
+        this.initialize(apiKey.value, baseURL?.value, model?.value);
         return true;
       }
     } catch { /* DB not available yet */ }
@@ -63,7 +66,7 @@ Respond in JSON format only:
 
     try {
       const response = await this.client.chat.completions.create({
-        model: process.env.LLM_MODEL || 'gpt-4o-mini',
+        model: this.model,
         messages,
         temperature: 0.1,
         response_format: { type: 'json_object' },
@@ -99,7 +102,7 @@ Respond in JSON format only:
     }
 
     const response = await this.client!.chat.completions.create({
-      model: process.env.LLM_MODEL || 'gpt-4o-mini',
+      model: this.model,
       messages: messages as any,
       stream: false,
     });
@@ -117,7 +120,7 @@ Respond in JSON format only:
     }
 
     const stream = await this.client!.chat.completions.create({
-      model: process.env.LLM_MODEL || 'gpt-4o-mini',
+      model: this.model,
       messages: messages as any,
       stream: true,
     });

@@ -28,11 +28,12 @@ export function createSettingsRouter(nlu?: NLU): Router {
     transaction(entries);
 
     // Hot-reload LLM config if API key was updated
-    if (nlu && entries.some(([k]) => k === 'llm_api_key' || k === 'llm_base_url')) {
+    if (nlu && entries.some(([k]) => k === 'llm_api_key' || k === 'llm_base_url' || k === 'llm_model')) {
       const apiKey = db.prepare('SELECT value FROM settings WHERE key = ?').get('llm_api_key') as { value: string } | undefined;
       const baseUrl = db.prepare('SELECT value FROM settings WHERE key = ?').get('llm_base_url') as { value: string } | undefined;
+      const model = db.prepare('SELECT value FROM settings WHERE key = ?').get('llm_model') as { value: string } | undefined;
       if (apiKey) {
-        nlu.initialize(apiKey.value, baseUrl?.value);
+        nlu.initialize(apiKey.value, baseUrl?.value, model?.value);
         console.log('[settings] LLM re-initialized from saved settings');
       }
     }
