@@ -4,10 +4,12 @@ import ChatPage from './pages/ChatPage';
 import TasksPage from './pages/TasksPage';
 import SkillsPage from './pages/SkillsPage';
 import SettingsPage from './pages/SettingsPage';
+import Toast from './components/Toast';
 
 export default function App() {
   return (
     <BrowserRouter>
+      <Toast />
       <Layout>
         <Routes>
           <Route path="/chat" element={<ChatPage />} />

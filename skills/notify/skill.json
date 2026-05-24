@@ -1,0 +1,6 @@
+{
+  "name": "notify",
+  "description": "Send a notification. Provide title (string) and message (string) to notify the user via toast.",
+  "triggers": ["notify", "通知", "toast", "提醒", "发送通知", "消息提醒"],
+  "handler": "handler.js"
+}

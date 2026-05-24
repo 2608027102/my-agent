@@ -239,13 +239,126 @@ npm run dev
 
 ### 技能组合
 
-定时任务参数中支持 `$skill` 引用，实现技能链式调用。例如写入当前时间到文件：
+技能组合是 `my-agent` 的核心能力之一。它允许一个技能的输出作为另一个技能的输入，在定时任务场景下实现动态参数传递。组合发生在 **任务执行时**（而非创建时），确保每次 cron 触发都能获取最新值。
 
-```
-每隔3s调用file-append向data.log写入当前日期和时间
+#### 为什么需要技能组合？
+
+定时任务的参数在创建时就确定了，是静态 JSON。对于固定值（如文件名 "data.log"），静态参数足够。但对于动态值（如"当前时间"），如果直接存储为字符串文本，每次写入的都是同样的固定文本——这显然不是用户想要的。
+
+```json
+// 没有组合：content 是静态文本
+{"filePath": "data.log", "content": "当前日期和时间"}  // ❌ 总是写入固定文本
 ```
 
-调度器在运行时解析 `{"$skill": "current-time", "params": {}}`，将 current-time 的输出作为 file-append 的入参。
+技能组合通过在参数中嵌入 `$skill` 引用，让系统在执行时先调用另一个技能获取动态值，再替换到参数中：
+
+```json
+// 有组合：content 来自 current-time 技能
+{"filePath": "data.log", "content": {"$skill": "current-time", "params": {}}}  // ✅ 每次写入真实时间
+```
+
+#### $skill 引用语法
+
+`$skill` 引用可以出现在 `actionParams` 的任意字段值中，格式为：
+
+```json
+{"$skill": "<技能名称>", "params": {<传给该技能的参数>}}
+```
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `$skill` | string | 要调用的技能名称，必须是已加载的技能 |
+| `params` | object | 传递给该技能的参数（可选，默认 `{}`） |
+
+系统执行主技能前会递归扫描整个 `actionParams`，找到所有这样的引用并逐一执行替换。
+
+#### 执行流程详解
+
+```mermaid
+graph TD
+    START["cron 触发定时任务"] --> READ["读取 action_params JSON"]
+    READ --> SCAN["递归扫描所有参数值"]
+
+    SCAN --> CHECK{"值是对象且<br/>包含 $skill 字段?"}
+    CHECK -->|"是"| EXEC["调用 skillEngine.execute()<br/>执行引用的技能"]
+    EXEC --> OUTPUT["获取技能输出 result.output"]
+    OUTPUT --> REPLACE["用输出值替换原 $skill 对象"]
+    REPLACE --> SCAN
+
+    CHECK -->|"否"| KEEP["保持原值不变"]
+    KEEP --> SCAN
+
+    SCAN --> DONE["所有引用已解析完毕"]
+    DONE --> MAIN["执行主技能（file-append）"]
+    MAIN --> RESULT["写入完成"]
+
+    style START fill:#e3f2fd
+    style DONE fill:#e8f5e9
+    style RESULT fill:#fce4ec
+```
+
+#### 数据流示例
+
+以下是从 NLU 解析到最终文件写入的完整数据流：
+
+**第 1 步：NLU 解析**
+```
+用户输入: "每隔3s调用file-append向data.log写入当前日期和时间"
+                    ↓
+NLU 生成 actionParams: {
+  "filePath": "data.log",
+  "content": {"$skill": "current-time", "params": {"format": "YYYY-MM-DD HH:mm:ss"}}
+}
+```
+
+**第 2 步：SQLite 存储**
+```
+cron_tasks 表 action_params 字段:
+{"filePath":"data.log","content":{"$skill":"current-time","params":{"format":"YYYY-MM-DD HH:mm:ss"}}}
+```
+
+**第 3 步：cron 触发 → 解析引用**
+```
+resolveSkillRefs() 扫描到 content 字段包含 $skill 引用
+  → 调用 current-time.execute({format: "YYYY-MM-DD HH:mm:ss"}, context)
+  → 返回 {success: true, output: "2026-05-24 19:32:42"}
+  → 替换 content = "2026-05-24 19:32:42"
+```
+
+**第 4 步：执行主技能**
+```
+解析后的 params: {"filePath": "data.log", "content": "2026-05-24 19:32:42"}
+  → 调用 file-append.execute(解析后的 params, context)
+  → data.log 追加写入 "2026-05-24 19:32:42"
+```
+
+#### 多个组合示例
+
+| 用户意图 | NLU 生成的 actionParams | 效果 |
+|---------|------------------------|------|
+| 每隔3s写入当前时间到文件 | `{"content": {"$skill":"current-time","params":{}}}` | 每次写入实时时间 |
+| 每天9点把日期追加到日志 | `{"content": {"$skill":"current-time","params":{"format":"YYYY-MM-DD"}}}` | 只写入日期部分 |
+| 每分钟收集系统信息并保存 | `{"content": {"$skill":"sys-info","params":{}}}` | 动态获取系统状态 |
+
+#### 嵌套引用
+
+`$skill` 引用支持嵌套。如果一个技能的输出需要作为另一个技能参数的组成部分，可以多层嵌套：
+
+```json
+{
+  "filePath": "logs/{{date}}.log",
+  "content": {"$skill": "current-time", "params": {"format": "YYYY-MM-DD HH:mm:ss"}}
+}
+```
+
+`resolveSkillRefs()` 会递归遍历整个参数树，处理所有层级上的 `$skill` 引用。
+
+#### 注意事项
+
+- **仅限定时任务**：技能组合目前只在 cron 调度器的 `resolveSkillRefs()` 中生效，不支持实时聊天场景下的链式调用
+- **参数传递**：引用的技能接收 `params` 中定义的参数，`context` 中的 `mcpManager`、`llm` 设为 null
+- **循环引用**：不允许 `$skill` 引用自身（如 current-time 引用 current-time），会导致调用栈溢出
+- **性能**：每个 `$skill` 引用都会产生一次技能执行调用，复杂的参数树可能有轻微延迟
 
 ### 定时任务
 

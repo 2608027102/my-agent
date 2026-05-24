@@ -2,6 +2,7 @@ import { ParsedIntent } from './nlu';
 import { McpManager } from '../mcp/manager';
 import { SkillEngine } from '../skill/engine';
 import { CronScheduler } from '../cron/scheduler';
+import { getDb } from '../db';
 
 export class ActionRouter {
   constructor(
@@ -42,6 +43,7 @@ export class ActionRouter {
       mcpManager: this.mcpManager,
       llm: null,
       logger: console,
+      db: getDb(),
     });
     return { output: result.output, data: result };
   }

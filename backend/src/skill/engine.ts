@@ -34,15 +34,37 @@ export class SkillEngine {
   }
 
   async execute(name: string, params: Record<string, any>, context: SkillContext): Promise<SkillResult> {
+    const resolved = await this.resolveSkillRefs(params, context);
     const skill = this.loader.get(name);
     if (!skill) {
       return { success: false, output: `Skill "${name}" not found` };
     }
     try {
-      return await skill.execute(params, context);
+      return await skill.execute(resolved, context);
     } catch (err: any) {
       return { success: false, output: `Skill "${name}" error: ${err.message}` };
     }
+  }
+
+  /** Resolve {"$skill":"name","params":{}} references in params by executing those skills */
+  async resolveSkillRefs(params: Record<string, any>, context: SkillContext): Promise<Record<string, any>> {
+    const resolved: Record<string, any> = {};
+    for (const [key, value] of Object.entries(params)) {
+      if (value && typeof value === 'object' && !Array.isArray(value) && value.$skill) {
+        const skill = this.loader.get(value.$skill);
+        if (!skill) {
+          resolved[key] = `[skill "${value.$skill}" not found]`;
+        } else {
+          const result = await skill.execute(value.params || {}, context);
+          resolved[key] = result.output;
+        }
+      } else if (value && typeof value === 'object' && !Array.isArray(value)) {
+        resolved[key] = await this.resolveSkillRefs(value, context);
+      } else {
+        resolved[key] = value;
+      }
+    }
+    return resolved;
   }
 
   findSkillByTrigger(text: string): { skill: Skill; confidence: number } | null {

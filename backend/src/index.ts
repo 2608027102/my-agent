@@ -7,6 +7,7 @@ import { createChatRouter } from './api/chat';
 import { createTasksRouter } from './api/tasks';
 import { createSkillsRouter } from './api/skills';
 import { createSettingsRouter } from './api/settings';
+import { createNotificationsRouter } from './api/notifications';
 import { getDb } from './db';
 import path from 'path';
 
@@ -38,6 +39,7 @@ async function main() {
   app.use('/api/tasks', createTasksRouter(cronScheduler));
   app.use('/api/skills', createSkillsRouter(skillEngine));
   app.use('/api/settings', createSettingsRouter(agent.nlu));
+  app.use('/api/notifications', createNotificationsRouter());
 
   const mcpConfigs = db.prepare('SELECT value FROM settings WHERE key = ?').get('mcp_servers') as { value: string } | undefined;
   if (mcpConfigs) {

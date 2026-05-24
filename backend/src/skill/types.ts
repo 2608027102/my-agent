@@ -9,6 +9,7 @@ export interface SkillContext {
   mcpManager: any;
   llm: any;
   logger: any;
+  db: any;
 }
 
 export interface SkillResult {
