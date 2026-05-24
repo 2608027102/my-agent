@@ -1,6 +1,10 @@
 import fs from 'fs';
 import path from 'path';
+import { pathToFileURL } from 'url';
 import { SkillManifest, Skill } from './types';
+
+// Preserve native ESM import() -- TypeScript CJS target transpiles import() to require()
+const dynamicImport = new Function('url', 'return import(url)') as (url: string) => Promise<any>;
 
 export class SkillLoader {
   private cache: Map<string, Skill> = new Map();
@@ -28,7 +32,7 @@ export class SkillLoader {
 
     const manifest: SkillManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
     const handlerPath = path.resolve(skillDir, manifest.handler);
-    const handlerModule = await import(handlerPath);
+    const handlerModule = await dynamicImport(pathToFileURL(handlerPath).href);
 
     const skill: Skill = {
       name: manifest.name,

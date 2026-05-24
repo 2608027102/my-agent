@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3';
 import path from 'path';
+import fs from 'fs';
 import { runMigrations } from './migrations';
 
 const DB_PATH = path.resolve(__dirname, '../../data/agent.db');
@@ -8,7 +9,6 @@ let db: Database.Database;
 
 export function getDb(): Database.Database {
   if (!db) {
-    const fs = require('fs');
     const dir = path.dirname(DB_PATH);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
