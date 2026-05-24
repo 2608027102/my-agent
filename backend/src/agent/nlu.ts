@@ -1,4 +1,5 @@
 import OpenAI from 'openai';
+import { getDb } from '../db';
 
 export interface ParsedIntent {
   type: 'chat' | 'call_tool' | 'call_skill' | 'schedule_task' | 'manage_skill';
@@ -17,11 +18,29 @@ export class NLU {
     });
   }
 
+  /** Auto-initialize from database if not already initialized */
+  tryInitFromDb(): boolean {
+    if (this.client) return true;
+    try {
+      const db = getDb();
+      const apiKey = db.prepare('SELECT value FROM settings WHERE key = ?').get('llm_api_key') as { value: string } | undefined;
+      if (apiKey) {
+        const baseURL = db.prepare('SELECT value FROM settings WHERE key = ?').get('llm_base_url') as { value: string } | undefined;
+        this.initialize(apiKey.value, baseURL?.value);
+        return true;
+      }
+    } catch { /* DB not available yet */ }
+    return false;
+  }
+
   isInitialized(): boolean {
     return this.client !== null;
   }
 
   async parseIntent(userInput: string, context: string[]): Promise<ParsedIntent> {
+    if (!this.client) {
+      this.tryInitFromDb();
+    }
     if (!this.client) {
       return this.keywordFallback(userInput);
     }
@@ -75,9 +94,11 @@ Respond in JSON format only:
   }
 
   async chat(messages: { role: 'user' | 'assistant' | 'system'; content: string }[]): Promise<string> {
-    if (!this.client) return 'LLM not configured. Please set up your API key in Settings.';
+    if (!this.client && !this.tryInitFromDb()) {
+      return 'LLM not configured. Please set up your API key in Settings.';
+    }
 
-    const response = await this.client.chat.completions.create({
+    const response = await this.client!.chat.completions.create({
       model: process.env.LLM_MODEL || 'gpt-4o-mini',
       messages: messages as any,
       stream: false,
@@ -89,13 +110,13 @@ Respond in JSON format only:
     messages: { role: 'user' | 'assistant' | 'system'; content: string }[],
     onChunk: (chunk: string) => void
   ): Promise<string> {
-    if (!this.client) {
+    if (!this.client && !this.tryInitFromDb()) {
       const fallback = 'LLM not configured. Please set up your API key in Settings.';
       onChunk(fallback);
       return fallback;
     }
 
-    const stream = await this.client.chat.completions.create({
+    const stream = await this.client!.chat.completions.create({
       model: process.env.LLM_MODEL || 'gpt-4o-mini',
       messages: messages as any,
       stream: true,

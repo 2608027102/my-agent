@@ -36,7 +36,7 @@ async function main() {
   app.use('/api/chat', createChatRouter(agent));
   app.use('/api/tasks', createTasksRouter(cronScheduler));
   app.use('/api/skills', createSkillsRouter(skillEngine));
-  app.use('/api/settings', createSettingsRouter());
+  app.use('/api/settings', createSettingsRouter(agent.nlu));
 
   const mcpConfigs = db.prepare('SELECT value FROM settings WHERE key = ?').get('mcp_servers') as { value: string } | undefined;
   if (mcpConfigs) {

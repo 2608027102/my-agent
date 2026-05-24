@@ -1,7 +1,8 @@
 import { Router, Request, Response } from 'express';
 import { getDb } from '../db';
+import { NLU } from '../agent/nlu';
 
-export function createSettingsRouter(): Router {
+export function createSettingsRouter(nlu?: NLU): Router {
   const router = Router();
 
   router.get('/', (_req: Request, res: Response) => {
@@ -25,6 +26,17 @@ export function createSettingsRouter(): Router {
 
     const entries = Object.entries(req.body) as [string, string][];
     transaction(entries);
+
+    // Hot-reload LLM config if API key was updated
+    if (nlu && entries.some(([k]) => k === 'llm_api_key' || k === 'llm_base_url')) {
+      const apiKey = db.prepare('SELECT value FROM settings WHERE key = ?').get('llm_api_key') as { value: string } | undefined;
+      const baseUrl = db.prepare('SELECT value FROM settings WHERE key = ?').get('llm_base_url') as { value: string } | undefined;
+      if (apiKey) {
+        nlu.initialize(apiKey.value, baseUrl?.value);
+        console.log('[settings] LLM re-initialized from saved settings');
+      }
+    }
+
     res.json({ ok: true });
   });
 

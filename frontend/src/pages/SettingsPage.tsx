@@ -68,7 +68,7 @@ export default function SettingsPage() {
         </button>
 
         <p style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-          Note: Changes to MCP servers and LLM key require a server restart to take effect.
+          LLM key takes effect immediately. MCP server changes require a server restart.
         </p>
       </div>
     </div>
